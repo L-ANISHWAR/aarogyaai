@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>AarogyaAI — SDG 3 Early Screening Prototype</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head><body>
+<header><div class="logo">🩺 AarogyaAI</div><div class="tag">SDG 3 · Good Health &amp; Well-Being · Lenovo LEAP Capstone</div></header>
+<section class="hero">
+  <h1>Early screening support, explained simply.</h1>
+  <p>Enter the 10 mean cell-nucleus measurements from a fine-needle aspirate (FNA) lab report.
+     A Logistic Regression model trained on 569 real patient samples estimates whether the
+     cells look <b>Benign</b> or <b>Malignant</b>, with a probability and the features that drove it.</p>
+  <div class="stats">
+    <div><b>{{ metrics.accuracy*100|round(1) }}%</b><span>Test accuracy</span></div>
+    <div><b>{{ metrics.f1_score }}</b><span>F1 score</span></div>
+    <div><b>{{ metrics.n_samples }}</b><span>Patient samples</span></div>
+    <div><b>{{ metrics.test_size }}</b><span>Held-out test cases</span></div>
+  </div>
+</section>
+<main>
+<form id="form">
+  <h2>1 · Enter lab values</h2>
+  <div class="presets">
+    <button type="button" id="preset-benign">Load a typical Benign example</button>
+    <button type="button" id="preset-mal">Load a typical Malignant example</button>
+  </div>
+  <div class="grid">
+    {% for f in features %}
+    <label>{{ f.replace('_',' ').title() }}
+      <input type="number" step="any" name="{{ f }}" value="{{ metrics.benign_example[loop.index0] }}" required>
+    </label>
+    {% endfor %}
+  </div>
+  <button type="submit" class="predict">Predict with AI model →</button>
+</form>
+<section id="result" class="result hidden">
+  <h2>2 · Model result</h2>
+  <div id="verdict" class="verdict"></div>
+  <div class="bar"><div id="bar-benign"></div></div>
+  <p id="prob-text"></p>
+  <h3>Features influencing this result most</h3>
+  <table><thead><tr><th>Feature</th><th>Your value</th><th>Influence</th></tr></thead><tbody id="contrib"></tbody></table>
+  <p class="advice" id="advice"></p>
+</section>
+<section class="info">
+  <h2>How it works</h2>
+  <ol>
+    <li><b>Data:</b> Wisconsin Diagnostic Breast Cancer dataset (569 FNA samples, 30 features; app uses the 10 mean features).</li>
+    <li><b>Pre-processing:</b> StandardScaler so features on different scales contribute fairly.</li>
+    <li><b>Model:</b> Logistic Regression — fast, interpretable and well-suited to a 569-row clinical dataset.</li>
+    <li><b>Validation:</b> trained on 80%, tested on a held-out 20% the model never saw during training.</li>
+  </ol>
+  <h2>Responsible use</h2>
+  <p>This is an <b>educational prototype for Lenovo LEAP Milestone 8</b>, not a diagnostic device.
+     A probability from this app must never replace a doctor's diagnosis. It demonstrates how AI
+     can support SDG 3 by making screening faster, cheaper and easier to explain.</p>
+</section>
+</main>
+<footer>Built by Anishwar · Lenovo LEAP Artificial Intelligence Capstone (Milestone 8) · SDG 3: Good Health and Well-Being</footer>
+<script>
+const benign={{ metrics.benign_example|tojson }}, malignant={{ metrics.malignant_example|tojson }};
+const names={{ features|tojson }};
+function loadPreset(arr){ names.forEach((n,i)=>{ document.querySelector(`[name="${n}"]`).value=arr[i]; }); }
+document.getElementById('preset-benign').onclick=()=>loadPreset(benign);
+document.getElementById('preset-mal').onclick=()=>loadPreset(malignant);
+document.getElementById('form').onsubmit=async e=>{
+  e.preventDefault();
+  const res=await fetch('/predict',{method:'POST',body:new FormData(e.target)});
+  const d=await res.json();
+  const box=document.getElementById('result'); box.classList.remove('hidden');
+  const v=document.getElementById('verdict');
+  v.textContent = d.label==='Benign' ? '● Likely Benign' : '▲ Likely Malignant — please consult a doctor promptly';
+  v.className = 'verdict ' + (d.label==='Benign' ? 'good' : 'bad');
+  document.getElementById('bar-benign').style.width=d.probability_benign+'%';
+  document.getElementById('prob-text').textContent =
+    `Model confidence: ${d.probability_benign}% Benign · ${d.probability_malignant}% Malignant`;
+  document.getElementById('contrib').innerHTML =
+    d.contributions.map(c=>`<tr><td>${c.feature.replace(/_/g,' ')}</td><td>${c.value}</td><td>${c.impact>0?'towards Benign':'towards Malignant'} (${c.impact})</td></tr>`).join('');
+  document.getElementById('advice').textContent = d.label==='Benign'
+    ? 'Typical next step: continue routine screening as advised by your clinician.'
+    : 'Typical next step: share this report with a specialist promptly for confirmatory tests (imaging/biopsy).';
+  box.scrollIntoView({behavior:'smooth'});
+};
+</script>
+</body></html>
